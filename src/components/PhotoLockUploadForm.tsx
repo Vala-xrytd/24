@@ -73,6 +73,20 @@ export default function PhotoLockUploadForm({ milestoneId, contractorId, onSucce
     }
   };
 
+  const resetForm = () => {
+    setFile(null);
+    setPreview(null);
+    setFormData({
+      task_name: '',
+      task_description: '',
+      gps_latitude: '',
+      gps_longitude: '',
+      gps_accuracy_meters: '50',
+    });
+    setSuccess(false);
+    setError(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -124,16 +138,22 @@ export default function PhotoLockUploadForm({ milestoneId, contractorId, onSucce
 
       if (insertError) throw insertError;
 
+      // Reset form immediately after successful submission
+      resetForm();
       setSuccess(true);
 
+      // Call parent callback to trigger refresh
       if (onSuccess) {
-        setTimeout(onSuccess, 1500);
+        // Wait 1.5 seconds to let user see success message, then trigger refresh
+        setTimeout(() => {
+          onSuccess();
+        }, 1500);
+      } else {
+        // If no callback, just hide success message after delay
+        setTimeout(() => setSuccess(false), 3000);
       }
-
-      setTimeout(() => setSuccess(false), 3000);
     } catch (err: any) {
       setError(err.message || 'Failed to upload photo');
-    } finally {
       setLoading(false);
     }
   };
@@ -155,7 +175,13 @@ export default function PhotoLockUploadForm({ milestoneId, contractorId, onSucce
       {success && (
         <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg flex gap-3">
           <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
-          <p className="text-green-700 font-semibold">Photo uploaded and locked for verification!</p>
+          <div>
+            <p className="text-green-700 font-semibold">✓ Proof of Work submitted successfully!</p>
+            <p className="text-green-600 text-sm mt-1">
+              Your milestone status has been updated to "photo_verified". The submission is now pending review.
+              The form has been reset and you can submit another milestone if needed.
+            </p>
+          </div>
         </div>
       )}
 

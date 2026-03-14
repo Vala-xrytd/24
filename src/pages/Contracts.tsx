@@ -61,7 +61,7 @@ export default function Contracts() {
 
       if (contractsError) throw contractsError;
 
-      // Fetch milestones for each contract
+      // Fetch milestones and their verifications for each contract
       const contractsWithMilestones = await Promise.all(
         (contractsData || []).map(async (contract) => {
           const { data: milestonesData } = await supabase
@@ -70,9 +70,26 @@ export default function Contracts() {
             .eq('contract_id', contract.id)
             .order('milestone_number', { ascending: true });
 
+          // For each milestone, fetch its field verifications
+          const milestonesWithVerifications = await Promise.all(
+            (milestonesData || []).map(async (milestone) => {
+              const { data: verificationsData } = await supabase
+                .from('field_verification')
+                .select('*')
+                .eq('milestone_id', milestone.id)
+                .order('photo_upload_timestamp', { ascending: false })
+                .limit(1);
+
+              return {
+                ...milestone,
+                field_verification: verificationsData?.[0] || null,
+              };
+            })
+          );
+
           return {
             ...contract,
-            milestones: milestonesData || [],
+            milestones: milestonesWithVerifications,
           };
         })
       );
@@ -132,7 +149,12 @@ export default function Contracts() {
             milestoneId={selectedMilestone.id}
             contractorId={contractorId}
             onSuccess={() => {
-              // Keep the form open after successful upload - don't refetch
+              // Refresh all contracts and milestones to reflect the field verification
+              // This will update the milestone status and show the verification details
+              fetchContractorAndContracts().then(() => {
+                // After refresh, close the upload form and return to contract details
+                setShowPhotoUpload(false);
+              });
             }}
           />
         </div>
@@ -299,15 +321,38 @@ export default function Contracts() {
                       </div>
                     </div>
 
-                    {milestone.status === 'pending' && (
+                    {/* Field Verification Status */}
+                    {milestone.field_verification && (
+                      <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                        <p className="text-sm font-semibold text-blue-900 mb-2">✓ Proof of Work Submitted</p>
+                        <div className="space-y-1 text-xs text-blue-800">
+                          <p><strong>Task:</strong> {milestone.field_verification.task_name}</p>
+                          <p><strong>Status:</strong> <span className="capitalize">{milestone.field_verification.verification_status}</span></p>
+                          <p><strong>Submitted:</strong> {new Date(milestone.field_verification.photo_upload_timestamp).toLocaleString()}</p>
+                          {milestone.field_verification.photo_url && (
+                            <a
+                              href={milestone.field_verification.photo_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-600 hover:underline"
+                            >
+                              📸 View uploaded photo
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Upload Button - Show if no verification or if status is pending/rejected */}
+                    {(!milestone.field_verification || milestone.field_verification.verification_status === 'rejected') && (
                       <button
                         onClick={() => {
                           setSelectedMilestone(milestone);
                           setShowPhotoUpload(true);
                         }}
-                        className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition"
+                        className="w-full mt-3 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition"
                       >
-                        Upload Proof of Work
+                        {milestone.field_verification ? '📤 Resubmit Proof of Work' : '📤 Upload Proof of Work'}
                       </button>
                     )}
                   </div>
